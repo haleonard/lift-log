@@ -1,0 +1,1249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f4f2">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111311">
+<meta name="description" content="Log workouts set by set and track your progress.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Lift Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+  /* Layout: one narrow column; sticky tab bar; forms and logs as stacked cards. */
+  :root {
+    --bg: #f3f4f2;
+    --surface: #fcfcfb;
+    --surface-2: #e9ebe7;
+    --border: #dcdfd9;
+    --text: #0d0f0c;
+    --text-2: #4e534c;
+    --text-3: #7c8179;
+    --accent: #2a78d6;
+    --accent-ink: #ffffff;
+    --danger: #c62f2f;
+    --good: #1a7f4b;
+    --grid: #e3e5e0;
+    --radius: 12px;
+    --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+    --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111311; --surface: #1a1c1a; --surface-2: #252825; --border: #333632;
+      --text: #ffffff; --text-2: #c3c6bd; --text-3: #8d9188; --accent: #3987e5;
+      --danger: #e66767; --good: #4cc38a; --grid: #2b2e2a; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111311; --surface: #1a1c1a; --surface-2: #252825; --border: #333632;
+    --text: #ffffff; --text-2: #c3c6bd; --text-3: #8d9188; --accent: #3987e5;
+    --danger: #e66767; --good: #4cc38a; --grid: #2b2e2a; color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font-body); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 64px; }
+
+  header {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+    background: var(--bg); padding-block: 12px; margin-bottom: 4px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .unit-toggle { display: inline-flex; background: var(--surface-2); border-radius: 8px; padding: 3px; gap: 2px; }
+  .unit-toggle button { border: 0; background: transparent; color: var(--text-2); font: 700 13px/1 var(--font-body); padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  .unit-toggle button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  h1 { font: 700 28px/1 var(--font-display); margin: 0; letter-spacing: 0.01em; text-transform: uppercase; }
+  h2 { font: 700 20px/1.1 var(--font-display); margin: 0 0 12px; letter-spacing: 0.02em; text-transform: uppercase; text-wrap: balance; }
+  .status { font-size: 12px; color: var(--text-3); display: inline-flex; align-items: center; gap: 5px; }
+  .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+  .status[data-state="cloud"]::before { background: var(--good); }
+  .status[data-state="error"]::before { background: var(--danger); }
+
+  nav { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 10px; }
+  nav button { border: 0; background: transparent; color: var(--text-2); padding: 7px 14px; border-radius: 7px; font: inherit; font-weight: 600; cursor: pointer; }
+  nav button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+  @media (max-width: 480px) { nav { width: 100%; } nav button { flex: 1; padding: 7px 4px; } }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+
+  label.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  input, textarea, select {
+    font: 16px/1.3 var(--font-body); color: var(--text); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; width: 100%; min-width: 0;
+    text-transform: none; letter-spacing: normal;
+  }
+  input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  textarea { resize: vertical; min-height: 60px; }
+  .row { display: grid; grid-template-columns: 170px 1fr; gap: 12px; margin-bottom: 12px; }
+  @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
+
+  .btn { font: inherit; font-weight: 600; border-radius: 8px; padding: 9px 16px; cursor: pointer; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .btn.danger { color: var(--danger); }
+  .btn[data-armed] { background: var(--danger); border-color: var(--danger); color: var(--accent-ink); }
+  .link { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; padding: 6px 0; }
+  .icon { border: 0; background: none; color: var(--text-3); cursor: pointer; font-size: 16px; width: 36px; height: 36px; border-radius: 6px; flex: none; }
+  .icon:hover { background: var(--surface-2); color: var(--danger); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 7px 14px; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .chip:hover { background: var(--surface-2); }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .chip .count { font-weight: 400; opacity: 0.75; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .group-label { display: block; font-size: 12px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); background: var(--surface-2); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+
+  .exercise { border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: var(--bg); }
+  .ex-head { display: flex; gap: 6px; align-items: center; }
+  .ex-head input { font-weight: 600; }
+  .hint { font-size: 12px; color: var(--text-3); margin: 6px 0 4px; min-height: 1em; }
+  .hint b { color: var(--text-2); font-weight: 600; }
+
+  .picker { border: 1px solid var(--accent); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 12px; }
+  .picker-head { display: flex; gap: 8px; align-items: center; }
+  #picker-list { display: flex; flex-direction: column; gap: 12px; max-height: 50vh; overflow-y: auto; }
+
+  .bank-list { list-style: none; padding: 0; margin: 0 0 12px; }
+  .bank-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--grid); }
+  .bank-row:first-child { border-top: 0; }
+  .bank-top { display: flex; align-items: flex-start; gap: 6px; }
+  .bank-ctrls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .bank-group { margin: 14px 0 2px; }
+  h2 + .bank-group { margin-top: 0; }
+  select.small { width: auto; padding: 4px 8px; font-size: 13px; }
+  .bank-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .bank-name strong { font-weight: 600; }
+  .bank-name small { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .chip.small { padding: 4px 10px; font-size: 12px; }
+  .icon.mv:hover { color: var(--text); }
+  .icon[data-armed] { width: auto; padding: 0 10px; font-size: 12px; font-weight: 700; background: var(--danger); color: var(--accent-ink); }
+  .icon:disabled { opacity: 0.3; cursor: default; background: none; }
+  .bank-add { display: flex; gap: 8px; }
+  .set-row { display: grid; grid-template-columns: 36px 1fr 1fr 36px; gap: 8px; align-items: center; margin-top: 6px; }
+  .set-head { font-size: 11px; color: var(--text-3); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+  .bw { font-size: 13px; color: var(--text-3); }
+  .set-num { text-align: center; color: var(--text-2); font: 700 18px var(--font-display); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+  .stat .v { font: 700 34px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+  .stat .l { font-size: 11px; color: var(--text-2); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+
+  .w-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .w-title { font: 700 20px/1.1 var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; }
+  .w-date { color: var(--text-2); font-size: 13px; }
+  .w-list { list-style: none; padding: 0; margin: 10px 0; }
+  .w-list li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid var(--grid); }
+  .w-list li:first-child { border-top: 0; }
+  .w-list li > span:first-child { min-width: 0; }
+  .w-list .sum { color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
+  .w-notes { color: var(--text-2); font-size: 13px; font-style: italic; margin: 0 0 10px; white-space: pre-wrap; }
+  .w-meta { font-size: 12px; color: var(--text-3); }
+
+  .empty { text-align: center; color: var(--text-2); padding: 32px 16px; }
+
+  .chart-wrap { position: relative; }
+  .chart-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .tooltip {
+    position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 4px 12px rgb(0 0 0 / .12);
+    white-space: nowrap; transform: translate(-50%, calc(-100% - 12px));
+  }
+  .tooltip b { font-variant-numeric: tabular-nums; }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--grid); }
+  th { color: var(--text-2); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; border-top: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-weight: 600; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px); }
+  .toast.show { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Lift Log</h1>
+      <span class="status" id="status" data-state="connecting">Connecting…</span>
+      <div class="unit-toggle" id="unit-toggle" role="group" aria-label="Weight unit for entering this workout" title="Unit for entering this workout. History, bests and charts always show lb.">
+        <button type="button" data-unit="lb" aria-pressed="true">lb</button>
+        <button type="button" data-unit="kg" aria-pressed="false">kg</button>
+      </div>
+    </div>
+    <nav role="tablist">
+      <button role="tab" data-tab="log" aria-selected="true" id="tab-btn-log">Log</button>
+      <button role="tab" data-tab="history" aria-selected="false" id="tab-btn-history">History</button>
+      <button role="tab" data-tab="progress" aria-selected="false" id="tab-btn-progress">Progress</button>
+      <button role="tab" data-tab="bank" aria-selected="false" id="tab-btn-bank">Exercises</button>
+    </nav>
+  </header>
+
+  <!-- LOG -->
+  <section id="tab-log">
+    <div class="card">
+      <h2 id="form-title">New workout</h2>
+      <div style="margin-bottom:12px">
+        <span class="group-label" id="f-cat-label">Category</span>
+        <div class="chips" id="f-cat" role="group" aria-labelledby="f-cat-label"></div>
+      </div>
+      <div class="row">
+        <label class="field">Date <input type="date" id="f-date"></label>
+        <label class="field">Workout name <input type="text" id="f-name" placeholder="Optional, e.g. Push day"></label>
+      </div>
+      <div id="ex-list"></div>
+      <div class="picker" id="picker" hidden>
+        <div class="picker-head">
+          <input type="search" id="picker-q" placeholder="Search your exercises, or type a new one" aria-label="Search exercise bank" autocomplete="off">
+          <button class="btn small" id="picker-close" type="button">Done</button>
+        </div>
+        <div id="picker-list"></div>
+      </div>
+      <button class="btn" id="add-ex" type="button">+ Add exercise</button>
+      <div style="margin-top:14px">
+        <label class="field">Notes <textarea id="f-notes" placeholder="How did it feel?"></textarea></label>
+      </div>
+      <div class="actions" style="margin-top:14px">
+        <button class="btn primary" id="save" type="button">Save workout</button>
+        <button class="btn" id="cancel-edit" type="button" hidden>Cancel edit</button>
+        <button class="btn" id="clear" type="button">Clear</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="tab-history" hidden>
+    <div class="stats">
+      <div class="stat"><div class="v" id="s-week">0</div><div class="l">This week</div></div>
+      <div class="stat"><div class="v" id="s-month">0</div><div class="l">Last 30 days</div></div>
+      <div class="stat"><div class="v" id="s-total">0</div><div class="l">All time</div></div>
+    </div>
+    <div class="chips" id="h-filter" role="group" aria-label="Filter by category" style="margin-bottom:12px"></div>
+    <div id="history"></div>
+    <div class="card">
+      <h2>Settings &amp; data</h2>
+      <div class="actions">
+        <button class="btn small" id="export" type="button">Export backup</button>
+        <button class="btn small" id="import-btn" type="button">Import backup</button>
+        <input type="file" id="import" accept="application/json,.json" hidden>
+      </div>
+      <p class="w-meta" id="storage-note" style="margin:10px 0 0"></p>
+    </div>
+  </section>
+
+  <!-- EXERCISE BANK -->
+  <section id="tab-bank" hidden>
+    <p class="w-meta" style="margin:0 0 12px">Exercises marked <b>Auto-fill</b> fill in when you pick their split on the Log tab. The rest are one tap away under + Add exercise. New exercises you log are added here too.</p>
+    <div id="bank"></div>
+  </section>
+
+  <!-- PROGRESS -->
+  <section id="tab-progress" hidden>
+    <div class="card">
+      <div class="row" id="p-controls">
+        <label class="field">Exercise <select id="p-ex"></select></label>
+        <label class="field">Metric
+          <select id="p-metric">
+            <option value="top">Top set weight</option>
+            <option value="e1rm">Estimated 1-rep max</option>
+            <option value="volume">Volume (reps × weight)</option>
+            <option value="reps">Total reps</option>
+          </select>
+        </label>
+      </div>
+      <h2 id="chart-title"></h2>
+      <div class="chart-wrap">
+        <svg id="chart" role="img"></svg>
+        <div class="tooltip" id="tooltip" hidden></div>
+      </div>
+    </div>
+    <div class="card" id="p-table-card">
+      <h2>Sessions</h2>
+      <div class="table-scroll" id="p-table"></div>
+    </div>
+  </section>
+</div>
+
+<datalist id="exercise-names"></datalist>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  const KEY = 'workout-tracker-v1';
+  const LB = 2.20462;
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- storage ----------
+  // Cloud mode: the artifact's db, in this viewer's private data/users/<id>/ subtree.
+  // Local mode (file opened directly, signed out, or db unavailable): localStorage.
+  // unit: how stats display (always lb). entryUnit: last unit you logged in.
+  const state = { workouts: [], unit: 'lb', entryUnit: 'lb' };
+  let mode = 'connecting';
+  let workoutsRef = null, profileRef = null, bankRef = null;
+  const BANK_KEY = KEY + ':bank';
+
+  function loadLocal() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        state.workouts = Array.isArray(d.workouts) ? d.workouts : [];
+        state.entryUnit = d.entryUnit === 'kg' ? 'kg' : 'lb';
+      }
+    } catch (e) { /* storage unavailable */ }
+    try {
+      const b = JSON.parse(localStorage.getItem(BANK_KEY) || 'null');
+      if (Array.isArray(b)) bank = upgradeBank(b, 1);
+      else if (b && Array.isArray(b.exercises)) bank = upgradeBank(b.exercises, b.v);
+    } catch (e) {}
+  }
+  function saveLocal() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch (e) { toast('Could not save: browser storage is unavailable'); }
+  }
+
+  function setMode(m) {
+    mode = m;
+    const s = $('status');
+    s.dataset.state = m;
+    s.textContent = { connecting: 'Connecting…', cloud: 'Synced', local: 'This device only', error: 'Not syncing' }[m];
+    $('storage-note').textContent = m === 'cloud'
+      ? 'Your workouts are saved to your Claude account and sync across your devices. Only you can see them.'
+      : 'Your workouts are saved in this browser only. Export a backup now and then to keep them safe.';
+  }
+
+  async function connect() {
+    if (!window.claude || typeof window.claude.use !== 'function') { useLocal(); return; }
+    let db = null, user = null;
+    try { [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]); } catch (e) {}
+    const uidv = user ? await user.id() : null;
+    if (!db || !uidv) { useLocal(); return; }
+
+    profileRef = db.doc('data/users/' + uidv + '/profile');
+    workoutsRef = profileRef.collection('workouts');
+    bankRef = db.doc('data/users/' + uidv + '/bank');
+    setMode('cloud');
+    bankRef.onSnapshot((snap) => {
+      const d = snap.exists ? snap.data() : null;
+      if (d && Array.isArray(d.exercises)) { bank = upgradeBank(JSON.parse(JSON.stringify(d.exercises)), d.v); refreshAll(); }
+    }, () => {});
+    workoutsRef.onSnapshot((snap) => {
+      state.workouts = snap.docs.map((d) => ({ ...JSON.parse(JSON.stringify(d.data())), id: d.id }));
+      refreshAll();
+    }, () => { setMode('error'); toast('Lost connection to your saved workouts. Reload the page.'); });
+    profileRef.onSnapshot((snap) => {
+      // remembered entry unit from your last workout (only applied to a fresh form)
+      const u = snap.exists && snap.data().entryUnit;
+      if ((u === 'kg' || u === 'lb') && u !== state.entryUnit) {
+        state.entryUnit = u;
+        if (!draft.id && !draftHasContent()) setEntryUnit(u, false);
+      }
+    }, () => {});
+  }
+  function useLocal() {
+    loadLocal(); setMode('local');
+    if (!draft.id && !draftHasContent()) setEntryUnit(state.entryUnit, false);
+    refreshAll(); renderExercises();
+  }
+
+  async function cloudWrite(fn) {
+    try { await fn(); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === 'unavailable') {
+        await new Promise((r) => setTimeout(r, 500 + Math.random() * 1000));
+        try { await fn(); return; } catch (e2) {}
+      }
+      toast(code === 'quota_exceeded' ? 'Storage is full. Delete some old workouts.' : 'Could not sync that change. Check your connection.');
+    }
+  }
+  async function storeWorkout(rec) {
+    if (mode === 'cloud') { const { id, ...body } = rec; await cloudWrite(() => workoutsRef.doc(id).set(body)); }
+    else saveLocal();
+  }
+  async function removeWorkout(id) {
+    if (mode === 'cloud') await cloudWrite(() => workoutsRef.doc(id).delete());
+    else saveLocal();
+  }
+  // Bank writes go out one at a time, each sending the whole list.
+  let bankWrite = Promise.resolve();
+  function saveBank() {
+    if (mode === 'cloud') {
+      bankWrite = bankWrite.then(() => cloudWrite(() => bankRef.set({ v: BANK_VERSION, exercises: bank })));
+    } else {
+      try { localStorage.setItem(BANK_KEY, JSON.stringify({ v: BANK_VERSION, exercises: bank })); }
+      catch (e) { toast('Could not save: browser storage is unavailable'); }
+    }
+  }
+  async function storeEntryUnit() {
+    if (mode === 'cloud') await cloudWrite(() => profileRef.set({ entryUnit: state.entryUnit }));
+    else saveLocal();
+  }
+
+  // ---------- categories ----------
+  const CATEGORIES = [
+    { id: 'upper', label: 'Upper Body' },
+    { id: 'legs', label: 'Legs' },
+    { id: 'abs', label: 'Abs' },
+    { id: 'other', label: 'Other' },
+  ];
+  const PRESETS = {
+    upper: ['Rotator Cuff Cables (Inward)', 'Rotator Cuff Cables (Outward)', 'Scapular Pull-Ups', 'Incline Dumbbell Press', 'Seated Bench Press', 'Incline Dumbbell Curls', 'Seated Cable Row', 'Low Cable Crosses', 'High Cable Crosses', 'Overhead Rope Triceps', 'Facepull', 'Single Arm Tricep Extensions', 'Cable Bicep Curls'],
+    legs: ['Hack Squat', 'Barbell Squat', 'Deadlift', 'Hip Abduction', 'Hip Adduction', 'Calf Raises', "Farmer's Carry", 'Bulgarian Split Squat'],
+    abs: ['Pallof Press', 'Vertical Leg Raises', 'Bench Reverse Crunches', 'Incline Weighted Sit-ups', 'Russian Twists', 'Weighted Crunch Machine'],
+    other: [],
+  };
+  // In the bank but not filled in when you pick the split (use + Add exercise).
+  const EXTRAS = {
+    upper: ['Barbell Bench Press', 'Dumbbell Bench Press', 'Cable Lateral Pulldowns', 'Side Deltoid Raises', 'Hammer Curls', 'Skullcrushers', 'Standing Lateral Pushdown'],
+    legs: ['Seated Leg Curl'],
+    abs: [],
+    other: [],
+  };
+  // Exercises logged by reps only (no weight box) in the starting bank.
+  const REPS_ONLY = new Set(['vertical leg raises', 'bench reverse crunches']);
+
+  // Muscle-group tags, per split. "Other" catches anything untagged.
+  const GROUPS = {
+    upper: ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps'],
+    legs: ['Quads', 'Hamstrings', 'Glutes', 'Inner Thighs', 'Calves', 'Full Body'],
+    abs: ['Upper Abs', 'Lower Abs', 'Obliques'],
+    other: [],
+  };
+  const groupsFor = (cat) => [...(GROUPS[cat] || []), 'Other'];
+  const TAGS = {
+    'rotator cuff cables': 'Shoulders', 'rotator cuff cables (inward)': 'Shoulders',
+    'rotator cuff cables (outward)': 'Shoulders', 'scapular pull-ups': 'Back', 'incline dumbbell press': 'Chest',
+    'seated bench press': 'Chest', 'incline dumbbell curls': 'Biceps', 'seated cable row': 'Back',
+    'low cable crosses': 'Chest', 'high cable crosses': 'Chest', 'overhead rope triceps': 'Triceps',
+    'facepull': 'Shoulders', 'single arm tricep extensions': 'Triceps', 'cable bicep curls': 'Biceps',
+    'barbell bench press': 'Chest', 'dumbbell bench press': 'Chest', 'cable lateral pulldowns': 'Back',
+    'side deltoid raises': 'Shoulders', 'hammer curls': 'Biceps', 'skullcrushers': 'Triceps',
+    'standing lateral pushdown': 'Back',
+    'hack squat': 'Quads', 'barbell squat': 'Quads', 'deadlift': 'Hamstrings', 'hip abduction': 'Glutes',
+    'hip adduction': 'Inner Thighs', 'calf raises': 'Calves', "farmer's carry": 'Full Body',
+    'bulgarian split squat': 'Quads', 'seated leg curl': 'Hamstrings',
+    'pallof press': 'Obliques', 'vertical leg raises': 'Lower Abs', 'bench reverse crunches': 'Lower Abs',
+    'incline weighted sit-ups': 'Upper Abs', 'russian twists': 'Obliques', 'weighted crunch machine': 'Upper Abs',
+  };
+
+  // ---------- exercise bank ----------
+  // One synced list of {id, name, cat, group, repsOnly, auto}. `auto` means it
+  // fills in when you pick the split. PRESETS/EXTRAS only seed it; after the
+  // first edit the saved bank is the source of truth.
+  const BANK_VERSION = 3;
+  let bank = [];
+  const bankEntry = (name, cat, auto) => ({
+    id: uid(), name, cat, group: TAGS[name.toLowerCase()] || 'Other',
+    repsOnly: REPS_ONLY.has(name.toLowerCase()), auto,
+  });
+  const defaultBank = () => CATEGORIES.flatMap((c) => [
+    ...PRESETS[c.id].map((n) => bankEntry(n, c.id, true)),
+    ...EXTRAS[c.id].map((n) => bankEntry(n, c.id, false)),
+  ]);
+  // Bring a saved bank up to date: fill in tags, and (once, for banks saved
+  // before v2) add the EXTRAS. Saved on the next bank edit.
+  function upgradeBank(list, v) {
+    const out = list.map((e) => ({
+      ...e,
+      group: e.group || TAGS[e.name.toLowerCase()] || 'Other',
+      auto: e.auto !== false,
+    }));
+    if ((v || 1) < 2) {
+      for (const c of CATEGORIES) for (const n of EXTRAS[c.id]) {
+        if (!out.some((e) => e.name.toLowerCase() === n.toLowerCase())) out.push(bankEntry(n, c.id, false));
+      }
+    }
+    // v3: Rotator Cuff Cables became separate Inward and Outward exercises,
+    // in the same spot with the same settings.
+    if ((v || 1) < 3) {
+      const i = out.findIndex((e) => e.name.toLowerCase() === 'rotator cuff cables');
+      if (i >= 0 && !out.some((e) => e.name.toLowerCase().startsWith('rotator cuff cables ('))) {
+        const o = out[i];
+        out.splice(i, 1,
+          { ...o, id: uid(), name: 'Rotator Cuff Cables (Inward)' },
+          { ...o, id: uid(), name: 'Rotator Cuff Cables (Outward)' });
+      }
+    }
+    return out;
+  }
+  const isRepsOnly = (name) => bank.some((e) => e.repsOnly && norm(e.name) === norm(name));
+  const inBank = (name) => bank.some((e) => norm(e.name) === norm(name));
+  // Workouts saved before categories existed count as Other.
+  const catOf = (w) => (CATEGORIES.some((c) => c.id === w.category) ? w.category : 'other');
+  const catLabel = (id) => (CATEGORIES.find((c) => c.id === id) || CATEGORIES[3]).label;
+
+  // ---------- helpers ----------
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const parseDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+  const fmtDate = (s, opts = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) => parseDate(s).toLocaleDateString(undefined, opts);
+  const round1 = (n) => Math.round(n * 10) / 10;
+  // weights are stored in kg; convert at the edges
+  // Weights are stored in one fixed base unit (kg), so switching units never
+  // changes saved data. Stats always display in lb (state.unit); the form uses
+  // whichever unit this workout is being entered in (draft.unit).
+  const conv = (kg, unit) => (kg == null || kg === '' ? '' : round1(unit === 'lb' ? kg * LB : kg));
+  const toDisplay = (kg) => conv(kg, state.unit);
+  const toEntry = (kg) => conv(kg, draft.unit);
+  const fromInput = (v, unit = draft.unit) => { const n = parseFloat(v); if (!isFinite(n) || n < 0) return 0; return unit === 'lb' ? n / LB : n; };
+  const fmtNum = (n) => Number(n).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const norm = (s) => s.trim().toLowerCase();
+  const sorted = () => [...state.workouts].sort((a, b) => b.date.localeCompare(a.date) || (b.created || 0) - (a.created || 0));
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  // Two-tap confirmation (the viewer has no confirm() dialog).
+  function armConfirm(btn, label, action) {
+    if (btn.dataset.armed) { delete btn.dataset.armed; action(); return; }
+    const orig = btn.textContent;
+    btn.dataset.armed = '1';
+    btn.textContent = label;
+    setTimeout(() => { if (btn.dataset.armed) { delete btn.dataset.armed; btn.textContent = orig; } }, 3000);
+  }
+
+  function summarize(ex) {
+    const sets = ex.sets;
+    if (!sets.length) return '';
+    const u = state.unit;
+    const allSame = sets.every((s) => s.reps === sets[0].reps && s.weight === sets[0].weight);
+    if (allSame) {
+      const w = sets[0].weight;
+      return `${sets.length}×${sets[0].reps}` + (w ? ` @ ${fmtNum(toDisplay(w))} ${u}` : '');
+    }
+    const anyWeight = sets.some((s) => s.weight);
+    return sets.map((s) => (anyWeight ? `${s.reps}×${fmtNum(toDisplay(s.weight))}` : `${s.reps}`)).join(', ') + (anyWeight ? ` ${u}` : ' reps');
+  }
+  const volume = (ex) => ex.sets.reduce((a, s) => a + s.reps * s.weight, 0);
+
+  function lastPerformance(name, excludeId) {
+    const n = norm(name);
+    if (!n) return null;
+    for (const w of sorted()) {
+      if (w.id === excludeId) continue;
+      const ex = w.exercises.find((e) => norm(e.name) === n);
+      if (ex) return { date: w.date, ex };
+    }
+    return null;
+  }
+
+  function exerciseNames() {
+    const map = new Map();
+    for (const w of sorted()) for (const e of w.exercises) { const k = norm(e.name); if (!map.has(k)) map.set(k, e.name); }
+    return [...map.values()].sort((a, b) => a.localeCompare(b));
+  }
+
+  function refreshAll() {
+    refreshNames();
+    draft.exercises.forEach((ex, i) => { const h = $('hint-' + i); if (h) h.innerHTML = hintText(ex.name); });
+    if (currentTab === 'history') renderHistory();
+    if (currentTab === 'progress') renderProgress();
+    if (currentTab === 'bank') renderBank();
+    renderPicker();
+  }
+
+  // ---------- tabs ----------
+  let currentTab = 'log';
+  const TABS = ['log', 'history', 'progress', 'bank'];
+  function showTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll('nav button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    TABS.forEach((t) => ($('tab-' + t).hidden = t !== tab));
+    if (tab === 'history') renderHistory();
+    if (tab === 'progress') renderProgress();
+    if (tab === 'bank') renderBank();
+    try { sessionStorage.setItem(KEY + ':tab', tab); } catch (e) {}
+  }
+  document.querySelector('nav').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) showTab(b.dataset.tab); });
+
+  // ---------- log form ----------
+  const blankExercise = () => ({ name: '', sets: [{ reps: '', weight: '' }] });
+  let draft;
+  function newDraft() { draft = { id: null, date: today(), category: null, unit: state.entryUnit, name: '', notes: '', exercises: [blankExercise()] }; }
+  const draftHasContent = () => draft.name.trim() || draft.notes.trim() || draft.exercises.some((ex) => ex.name.trim() || ex.sets.some((s) => String(s.reps) !== '' || String(s.weight) !== ''));
+
+  function renderForm() {
+    $('f-date').value = draft.date;
+    $('f-name').value = draft.name;
+    $('f-notes').value = draft.notes;
+    $('form-title').textContent = draft.id ? 'Edit workout' : 'New workout';
+    $('save').textContent = draft.id ? 'Save changes' : 'Save workout';
+    $('cancel-edit').hidden = !draft.id;
+    $('picker').hidden = true;
+    $('add-ex').hidden = false;
+    renderUnitToggle();
+    renderCatChips();
+    renderExercises();
+  }
+
+  function renderCatChips() {
+    $('f-cat').innerHTML = CATEGORIES.map((c) =>
+      `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${draft.category === c.id}">${c.label}</button>`).join('');
+  }
+  $('f-cat').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cat]');
+    if (!b) return;
+    draft.category = draft.category === b.dataset.cat ? null : b.dataset.cat;
+    renderCatChips();
+    refreshNames();
+    if (!draft.id) applyPreset(draft.category);
+    renderPicker();
+  });
+
+  // A form row for a bank exercise: last session's set count, with its numbers
+  // as grey placeholders. History is matched by name, so this works no matter
+  // which split the exercise was last done in.
+  function makeExercise(name) {
+    const last = lastPerformance(name, null);
+    if (!last) return { name, sets: [{ reps: '', weight: '' }] };
+    return {
+      name,
+      sets: last.ex.sets.map(() => ({ reps: '', weight: '' })),
+      ph: last.ex.sets.map((s) => ({ reps: s.reps, weight: s.weight ? s.weight : '' })), // kg; shown via toEntry
+    };
+  }
+
+  // Fill the form with the split's exercises from the bank. Anything you've
+  // already typed numbers into, or added yourself, stays; untouched bank rows
+  // are swapped out. Each one starts with last session's set count, and last
+  // session's numbers show as grey placeholders.
+  function applyPreset(cat) {
+    const hasData = (ex) => ex.sets.some((s) => String(s.reps) !== '' || String(s.weight) !== '');
+    const keep = draft.exercises.filter((ex) => hasData(ex) || (ex.name.trim() && !inBank(ex.name)));
+    const have = new Set(keep.map((ex) => norm(ex.name)));
+    const added = (cat ? bank.filter((e) => e.cat === cat && e.auto !== false).map((e) => e.name) : [])
+      .filter((n) => !have.has(norm(n)))
+      .map(makeExercise);
+    draft.exercises = [...keep, ...added];
+    if (!draft.exercises.length) draft.exercises.push(blankExercise());
+    renderExercises();
+  }
+
+  function renderExercises() {
+    const u = draft.unit;
+    $('ex-list').innerHTML = draft.exercises.map((ex, i) => `
+      <div class="exercise">
+        <div class="ex-head">
+          <input list="exercise-names" placeholder="Exercise (e.g. Bench press)" id="ex-${i}-name" data-ex="${i}" data-field="name" value="${esc(ex.name)}" aria-label="Exercise name" autocomplete="off">
+          <button class="icon" type="button" data-action="remove-ex" data-ex="${i}" aria-label="Remove exercise" title="Remove exercise">✕</button>
+        </div>
+        <div class="hint" id="hint-${i}">${hintText(ex.name)}</div>
+        <div class="set-row set-head"><span style="text-align:center">Set</span><span>Reps</span><span>${isRepsOnly(ex.name) ? '' : `Weight (${u})`}</span><span></span></div>
+        ${ex.sets.map((s, j) => `
+          <div class="set-row">
+            <span class="set-num">${j + 1}</span>
+            <input type="number" inputmode="numeric" min="0" step="1" placeholder="${esc(ph(ex, j, 'reps'))}" id="ex-${i}-set-${j}-reps" data-ex="${i}" data-set="${j}" data-field="reps" value="${esc(s.reps)}" aria-label="Reps, set ${j + 1}">
+            ${isRepsOnly(ex.name)
+              ? `<span class="bw">Reps only</span>`
+              : `<input type="number" inputmode="decimal" min="0" step="any" placeholder="${esc(ph(ex, j, 'weight'))}" id="ex-${i}-set-${j}-weight" data-ex="${i}" data-set="${j}" data-field="weight" value="${esc(s.weight)}" aria-label="Weight, set ${j + 1}">`}
+            <button class="icon" type="button" data-action="remove-set" data-ex="${i}" data-set="${j}" aria-label="Remove set ${j + 1}" title="Remove set">−</button>
+          </div>`).join('')}
+        <button class="link" type="button" data-action="add-set" data-ex="${i}">+ Add set</button>
+      </div>`).join('');
+  }
+
+  const ph = (ex, j, f) => {
+    const v = ex.ph && ex.ph[j] && ex.ph[j][f];
+    if (v === '' || v == null) return '0';
+    return f === 'weight' ? toEntry(v) : v;
+  };
+
+  // Heaviest set ever logged (ties go to more reps); for reps-only exercises, most reps in a set.
+  function personalBest(name, excludeId) {
+    const n = norm(name), repsOnly = isRepsOnly(name);
+    let best = null;
+    for (const w of state.workouts) {
+      if (w.id === excludeId) continue;
+      for (const ex of w.exercises) {
+        if (norm(ex.name) !== n) continue;
+        for (const s of ex.sets) {
+          const better = !best || (repsOnly
+            ? s.reps > best.reps
+            : s.weight > best.weight || (s.weight === best.weight && s.reps > best.reps));
+          if (better) best = { weight: s.weight, reps: s.reps, date: w.date };
+        }
+      }
+    }
+    if (!best || (!repsOnly && !best.weight && !best.reps)) return null;
+    return best;
+  }
+  const fmtBest = (b, repsOnly) => (repsOnly || !b.weight ? `${b.reps} reps` : `${fmtNum(toDisplay(b.weight))} ${state.unit} × ${b.reps}`);
+  const shortDate = (d) => fmtDate(d, { month: 'short', day: 'numeric' });
+
+  function hintText(name) {
+    const excl = draft && draft.id;
+    const last = lastPerformance(name, excl);
+    if (!last) return '';
+    const best = personalBest(name, excl);
+    return `Last (${esc(shortDate(last.date))}): ${esc(summarize(last.ex))}`
+      + (best ? ` · <b>Best: ${esc(fmtBest(best, isRepsOnly(name)))}</b> (${esc(shortDate(best.date))})` : '');
+  }
+
+  $('ex-list').addEventListener('input', (e) => {
+    const t = e.target, i = +t.dataset.ex;
+    if (t.dataset.field === 'name') {
+      const wasRepsOnly = isRepsOnly(draft.exercises[i].name);
+      draft.exercises[i].name = t.value;
+      if (isRepsOnly(t.value) !== wasRepsOnly) {
+        // show or hide the weight boxes, then put the cursor back
+        if (isRepsOnly(t.value)) draft.exercises[i].sets.forEach((s) => (s.weight = ''));
+        renderExercises();
+        const el = $('ex-' + i + '-name');
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+        return;
+      }
+      $('hint-' + i).innerHTML = hintText(t.value);
+    } else if (t.dataset.set != null) {
+      draft.exercises[i].sets[+t.dataset.set][t.dataset.field] = t.value;
+    }
+  });
+  $('ex-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    const i = +b.dataset.ex, ex = draft.exercises[i];
+    if (b.dataset.action === 'add-set') {
+      const prev = ex.sets[ex.sets.length - 1] || { reps: '', weight: '' };
+      ex.sets.push({ ...prev }); // copy the previous set; usually only one number changes
+      renderExercises();
+      const inputs = $('ex-list').querySelectorAll(`input[data-ex="${i}"][data-field="reps"]`);
+      inputs[inputs.length - 1]?.focus();
+    } else if (b.dataset.action === 'remove-set') {
+      ex.sets.splice(+b.dataset.set, 1);
+      if (ex.ph) ex.ph.splice(+b.dataset.set, 1);
+      if (!ex.sets.length) ex.sets.push({ reps: '', weight: '' });
+      renderExercises();
+    } else if (b.dataset.action === 'remove-ex') {
+      draft.exercises.splice(i, 1);
+      if (!draft.exercises.length) draft.exercises.push(blankExercise());
+      renderExercises();
+      renderPicker();
+    }
+  });
+
+  $('f-date').addEventListener('input', (e) => (draft.date = e.target.value));
+  $('f-name').addEventListener('input', (e) => (draft.name = e.target.value));
+  $('f-notes').addEventListener('input', (e) => (draft.notes = e.target.value));
+  // ---------- add-exercise picker (pulls from the bank) ----------
+  $('add-ex').addEventListener('click', () => {
+    const open = $('picker').hidden;
+    $('picker').hidden = !open;
+    $('add-ex').hidden = open;
+    if (open) { $('picker-q').value = ''; renderPicker(); }
+  });
+  $('picker-close').addEventListener('click', () => { $('picker').hidden = true; $('add-ex').hidden = false; });
+  $('picker-q').addEventListener('input', renderPicker);
+  $('picker-q').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('picker-list').querySelector('button')?.click(); }
+  });
+
+  function renderPicker() {
+    if ($('picker').hidden) return;
+    const raw = $('picker-q').value.trim().replace(/\s+/g, ' ');
+    const q = norm(raw);
+    const inForm = new Set(draft.exercises.map((ex) => norm(ex.name)));
+    // the current split first, then the rest
+    const order = [...CATEGORIES].sort((a, b) => (b.id === draft.category) - (a.id === draft.category));
+    const groups = order.flatMap((c) => byGroup(c.id,
+      bank.filter((e) => e.cat === c.id && !inForm.has(norm(e.name)) && (!q || norm(e.name).includes(q))))
+      .map((g) => ({ label: `${c.label} · ${g.group}`, items: g.items })));
+    const exact = q && bank.some((e) => norm(e.name) === q);
+    const newCat = draft.category || 'other';
+    $('picker-list').innerHTML =
+      (q && !exact && !inForm.has(q)
+        ? `<button type="button" class="chip" data-new="${esc(raw)}">+ Add “${esc(raw)}” as a new ${esc(catLabel(newCat))} exercise</button>`
+        : '')
+      + groups.map((g) => `
+        <div class="picker-group">
+          <span class="group-label">${esc(g.label)}</span>
+          <div class="chips">${g.items.map((e) => `<button type="button" class="chip" data-pick="${esc(e.name)}">${esc(e.name)}</button>`).join('')}</div>
+        </div>`).join('')
+      + (!groups.length && !q ? `<p class="w-meta" style="margin:0">Every exercise in your bank is already in this workout.</p>` : '');
+  }
+
+  $('picker-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pick],[data-new]');
+    if (!b) return;
+    let name = b.dataset.pick;
+    if (b.dataset.new) {
+      name = b.dataset.new;
+      bank.push({ ...bankEntry(name, draft.category || 'other', false), repsOnly: false });
+      saveBank(); refreshNames();
+      toast(`${name} added to your bank`);
+    }
+    // replace the lone empty row instead of stacking under it
+    const only = draft.exercises.length === 1 && draft.exercises[0];
+    const emptyRow = only && !only.name.trim() && only.sets.every((s) => String(s.reps) === '' && String(s.weight) === '');
+    if (emptyRow) draft.exercises = [];
+    draft.exercises.push(makeExercise(name));
+    renderExercises();
+    $('picker-q').value = '';
+    renderPicker();
+  });
+  $('clear').addEventListener('click', (e) => {
+    const reset = () => { newDraft(); renderForm(); };
+    if (!draft.id && draftHasContent()) armConfirm(e.currentTarget, 'Tap again to clear', reset);
+    else reset();
+  });
+  $('cancel-edit').addEventListener('click', () => { newDraft(); renderForm(); showTab('history'); });
+
+  $('save').addEventListener('click', () => {
+    if (!draft.date) { toast('Pick a date'); return; }
+    const exercises = draft.exercises
+      .map((ex) => ({
+        name: ex.name.trim(),
+        sets: ex.sets
+          .filter((s) => String(s.reps).trim() !== '' || String(s.weight).trim() !== '')
+          .map((s) => ({ reps: Math.max(0, Math.round(+s.reps || 0)), weight: isRepsOnly(ex.name) ? 0 : Math.round(fromInput(s.weight) * 1000) / 1000 })),
+      }))
+      .filter((ex) => ex.name && ex.sets.length);
+    if (!exercises.length) { toast('Add at least one exercise with a set'); return; }
+
+    const record = { id: draft.id || uid(), date: draft.date, category: draft.category || 'other', unit: draft.unit, name: draft.name.trim(), notes: draft.notes.trim(), exercises };
+    const idx = state.workouts.findIndex((w) => w.id === record.id);
+    if (idx >= 0) { record.created = state.workouts[idx].created || Date.now(); state.workouts[idx] = record; }
+    else { record.created = Date.now(); state.workouts.push(record); }
+    storeWorkout(record);
+    // new exercises join the bank under this workout's category
+    const fresh = exercises.filter((ex, k) => !inBank(ex.name) && exercises.findIndex((x) => norm(x.name) === norm(ex.name)) === k);
+    if (fresh.length) {
+      fresh.forEach((ex) => bank.push({ ...bankEntry(ex.name, record.category, false), repsOnly: false }));
+      saveBank();
+    }
+    toast(idx >= 0 ? 'Workout updated' : 'Workout saved');
+    newDraft(); renderForm();
+    refreshNames();
+    showTab('history');
+  });
+
+  function loadIntoDraft(w, asCopy) {
+    // edit in the unit it was logged in; a repeat uses your current unit
+    const unit = asCopy ? draft.unit : (w.unit === 'kg' ? 'kg' : 'lb');
+    draft = {
+      id: asCopy ? null : w.id,
+      date: asCopy ? today() : w.date,
+      category: w.category || null,
+      unit,
+      name: w.name || '',
+      notes: asCopy ? '' : (w.notes || ''),
+      exercises: w.exercises.map((ex) => ({
+        name: ex.name,
+        sets: ex.sets.map((s) => ({ reps: s.reps, weight: s.weight ? conv(s.weight, unit) : '' })),
+      })),
+    };
+    renderUnitToggle();
+    renderForm();
+    showTab('log');
+    window.scrollTo({ top: 0 });
+  }
+
+  // Suggestions for the exercise box: the chosen category's presets and past
+  // exercises first, then everything else you've logged.
+  function suggestionNames() {
+    const seen = new Set(), out = [];
+    const add = (n) => { const k = norm(n); if (k && !seen.has(k)) { seen.add(k); out.push(n); } };
+    const cat = draft && draft.category;
+    if (cat) {
+      bank.filter((e) => e.cat === cat).forEach((e) => add(e.name));
+      sorted().filter((w) => catOf(w) === cat).forEach((w) => w.exercises.forEach((e) => add(e.name)));
+    }
+    bank.forEach((e) => add(e.name));
+    exerciseNames().forEach(add);
+    return out;
+  }
+  function refreshNames() {
+    $('exercise-names').innerHTML = suggestionNames().map((n) => `<option value="${esc(n)}">`).join('');
+  }
+
+  // ---------- history ----------
+  function renderHistory() {
+    const now = parseDate(today());
+    const monday = new Date(now); monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    const monthAgo = new Date(now); monthAgo.setDate(now.getDate() - 29);
+    $('s-week').textContent = state.workouts.filter((w) => parseDate(w.date) >= monday).length;
+    $('s-month').textContent = state.workouts.filter((w) => parseDate(w.date) >= monthAgo).length;
+    $('s-total').textContent = state.workouts.length;
+
+    const counts = { all: state.workouts.length };
+    for (const w of state.workouts) counts[catOf(w)] = (counts[catOf(w)] || 0) + 1;
+    $('h-filter').hidden = !state.workouts.length;
+    $('h-filter').innerHTML = [{ id: 'all', label: 'All' }, ...CATEGORIES].map((c) =>
+      `<button type="button" class="chip" data-filter="${c.id}" aria-pressed="${histFilter === c.id}">${c.label}<span class="count">${counts[c.id] || 0}</span></button>`).join('');
+
+    const list = sorted().filter((w) => histFilter === 'all' || catOf(w) === histFilter);
+    if (!list.length && state.workouts.length) {
+      $('history').innerHTML = `<div class="card empty">No ${esc(catLabel(histFilter))} workouts yet.</div>`;
+      return;
+    }
+    if (!list.length) {
+      $('history').innerHTML = mode === 'connecting'
+        ? `<div class="card empty">Loading your workouts…</div>`
+        : `<div class="card empty">No workouts yet. Each one you save shows up here with its sets and total volume.<br><button class="btn primary" style="margin-top:12px" type="button" data-action="go-log">Log your first workout</button></div>`;
+      return;
+    }
+    $('history').innerHTML = list.map((w) => {
+      const vol = w.exercises.reduce((a, ex) => a + volume(ex), 0);
+      const sets = w.exercises.reduce((a, ex) => a + ex.sets.length, 0);
+      return `
+      <div class="card">
+        <div class="w-head">
+          <span class="w-title">${esc(w.name || catLabel(catOf(w)))}</span>
+          <span class="actions">${w.unit === 'kg' ? '<span class="tag" title="Entered in kg; shown here in lb">Logged in kg</span>' : ''}<span class="tag">${esc(catLabel(catOf(w)))}</span><span class="w-date">${esc(fmtDate(w.date))}</span></span>
+        </div>
+        <ul class="w-list">
+          ${w.exercises.map((ex) => `<li><span>${esc(ex.name)}</span><span class="sum">${esc(summarize(ex))}</span></li>`).join('')}
+        </ul>
+        ${w.notes ? `<p class="w-notes">${esc(w.notes)}</p>` : ''}
+        <div class="w-head">
+          <span class="w-meta">${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'} · ${sets} set${sets === 1 ? '' : 's'}${vol ? ` · ${fmtNum(toDisplay(vol))} ${state.unit} volume` : ''}</span>
+          <span class="actions">
+            <button class="btn small" type="button" data-action="repeat" data-id="${esc(w.id)}">Repeat</button>
+            <button class="btn small" type="button" data-action="edit" data-id="${esc(w.id)}">Edit</button>
+            <button class="btn small danger" type="button" data-action="delete" data-id="${esc(w.id)}">Delete</button>
+          </span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  let histFilter = 'all';
+  $('h-filter').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-filter]');
+    if (!b) return;
+    histFilter = b.dataset.filter;
+    renderHistory();
+  });
+
+  $('history').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-action]');
+    if (!b) return;
+    if (b.dataset.action === 'go-log') { showTab('log'); return; }
+    const w = state.workouts.find((x) => x.id === b.dataset.id);
+    if (!w) return;
+    if (b.dataset.action === 'edit') loadIntoDraft(w, false);
+    if (b.dataset.action === 'repeat') { loadIntoDraft(w, true); toast('Copied. Adjust and save.'); }
+    if (b.dataset.action === 'delete') {
+      armConfirm(b, 'Tap again to delete', () => {
+        state.workouts = state.workouts.filter((x) => x.id !== w.id);
+        removeWorkout(w.id);
+        refreshNames(); renderHistory(); toast('Workout deleted');
+      });
+    }
+  });
+
+  // ---------- unit toggle (entry unit for the workout being logged) ----------
+  function renderUnitToggle() {
+    document.querySelectorAll('#unit-toggle button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === draft.unit)));
+  }
+  // Switch the form's unit, converting anything already typed.
+  function setEntryUnit(unit, remember) {
+    if (unit !== draft.unit) {
+      const from = draft.unit;
+      draft.exercises.forEach((ex) => ex.sets.forEach((s) => {
+        if (String(s.weight).trim() !== '') s.weight = conv(fromInput(s.weight, from), unit);
+      }));
+      draft.unit = unit;
+      renderExercises();
+    }
+    renderUnitToggle();
+    if (remember && state.entryUnit !== unit) { state.entryUnit = unit; mode === 'cloud' ? storeEntryUnit() : saveLocal(); }
+  }
+  $('unit-toggle').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-unit]');
+    if (!b || b.dataset.unit === draft.unit) return;
+    setEntryUnit(b.dataset.unit, !draft.id);
+    toast(b.dataset.unit === 'kg' ? 'Entering this workout in kg. Stats stay in lb.' : 'Entering this workout in lb');
+  });
+
+  // ---------- settings / data ----------
+
+  $('export').addEventListener('click', async () => {
+    const data = JSON.stringify({ workouts: state.workouts, unit: state.unit }, null, 2);
+    const filename = `workouts-${today()}.json`;
+    const dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null;
+    if (dl) {
+      try { const r = await dl.save({ filename, data }); if (r && r.status === 'saved') toast('Backup saved'); }
+      catch (err) { if (err && err.code !== 'declined') toast('Could not save the backup file'); }
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('import-btn').addEventListener('click', () => $('import').click());
+  $('import').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let data;
+    try { data = JSON.parse(await file.text()); if (!Array.isArray(data.workouts)) throw 0; }
+    catch (err) { toast('That file is not a Lift Log backup'); return; }
+    const ids = new Set(state.workouts.map((w) => w.id));
+    const incoming = data.workouts.filter((w) => w && typeof w.id === 'string' && /^[A-Za-z0-9_-]+$/.test(w.id) && w.date && Array.isArray(w.exercises) && !ids.has(w.id));
+    state.workouts.push(...incoming);
+    refreshNames(); renderHistory();
+    toast(`Importing ${incoming.length} workout${incoming.length === 1 ? '' : 's'}…`);
+    if (mode === 'cloud') { for (const w of incoming) await storeWorkout(w); }
+    else saveLocal();
+    toast(`Imported ${incoming.length} workout${incoming.length === 1 ? '' : 's'}`);
+  });
+
+  // ---------- exercise bank ----------
+  // A split's exercises bucketed by muscle-group tag, in GROUPS order.
+  function byGroup(cat, items) {
+    const order = groupsFor(cat);
+    items.forEach((e) => { if (!order.includes(e.group)) order.splice(order.length - 1, 0, e.group); });
+    return order.map((group) => ({ group, items: items.filter((e) => (e.group || 'Other') === group) }))
+      .filter((g) => g.items.length);
+  }
+
+  const groupSelect = (cat, current, attrs) =>
+    `<select class="small" ${attrs}>${[...new Set([...groupsFor(cat), current])].map((g) =>
+      `<option ${g === current ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>`;
+
+  function renderBank() {
+    $('bank').innerHTML = CATEGORIES.map((c) => {
+      const all = bank.filter((e) => e.cat === c.id);
+      return `
+      <div class="card">
+        <h2>${c.label}</h2>
+        ${all.length ? byGroup(c.id, all).map((g) => `
+          <h3 class="group-label bank-group">${esc(g.group)}</h3>
+          <ul class="bank-list">${g.items.map((e, k) => {
+            const best = personalBest(e.name, null);
+            const last = lastPerformance(e.name, null);
+            const sub = [
+              best ? `Best ${fmtBest(best, e.repsOnly)}` : '',
+              last ? `Last ${shortDate(last.date)}: ${summarize(last.ex)}` : '',
+            ].filter(Boolean).join(' · ') || 'Not logged yet';
+            const id = esc(e.id);
+            return `<li class="bank-row">
+              <div class="bank-top">
+                <span class="bank-name"><strong>${esc(e.name)}</strong><small>${esc(sub)}</small></span>
+                <button type="button" class="icon" data-act="del" data-id="${id}" aria-label="Remove ${esc(e.name)}" title="Remove from bank">✕</button>
+              </div>
+              <div class="bank-ctrls">
+                <button type="button" class="chip small" data-act="auto" data-id="${id}" aria-pressed="${e.auto !== false}" title="Fill in automatically when you pick ${esc(c.label)}">Auto-fill</button>
+                <button type="button" class="chip small" data-act="reps" data-id="${id}" aria-pressed="${!!e.repsOnly}" title="Log reps only, no weight">Reps only</button>
+                ${groupSelect(c.id, e.group || 'Other', `data-act="group" data-id="${id}" aria-label="Muscle group for ${esc(e.name)}"`)}
+                <button type="button" class="icon mv" data-act="up" data-id="${id}" aria-label="Move ${esc(e.name)} up" ${k === 0 ? 'disabled' : ''}>↑</button>
+                <button type="button" class="icon mv" data-act="down" data-id="${id}" aria-label="Move ${esc(e.name)} down" ${k === g.items.length - 1 ? 'disabled' : ''}>↓</button>
+              </div>
+            </li>`;
+          }).join('')}</ul>`).join('') : `<p class="w-meta" style="margin:0 0 12px">No exercises yet.</p>`}
+        <form class="bank-add" data-cat="${c.id}">
+          <input type="text" id="bank-add-${c.id}" placeholder="Add a ${esc(c.label)} exercise" aria-label="New ${esc(c.label)} exercise" autocomplete="off">
+          ${groupSelect(c.id, groupsFor(c.id)[0], `id="bank-add-group-${c.id}" aria-label="Muscle group"`)}
+          <button class="btn small" type="submit">Add</button>
+        </form>
+      </div>`;
+    }).join('');
+  }
+
+  $('bank').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.target, cat = form.dataset.cat, input = form.querySelector('input');
+    const name = input.value.trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    if (bank.some((x) => x.cat === cat && norm(x.name) === norm(name))) { toast(`${name} is already in ${catLabel(cat)}`); return; }
+    const group = $('bank-add-group-' + cat).value;
+    bank.push({ ...bankEntry(name, cat, false), group, repsOnly: false });
+    saveBank(); refreshNames(); renderBank();
+    $('bank-add-group-' + cat).value = group;
+    $('bank-add-' + cat).focus();
+    toast(`${name} added. It's under + Add exercise; turn on Auto-fill to have it fill in for ${catLabel(cat)}.`);
+  });
+
+  $('bank').addEventListener('change', (e) => {
+    const s = e.target.closest('select[data-act="group"]');
+    if (!s) return;
+    const i = bank.findIndex((x) => x.id === s.dataset.id);
+    if (i < 0) return;
+    bank[i] = { ...bank[i], group: s.value };
+    saveBank(); renderBank();
+  });
+
+  $('bank').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const i = bank.findIndex((x) => x.id === b.dataset.id);
+    if (i < 0) return;
+    const item = bank[i];
+    if (b.dataset.act === 'reps') {
+      bank[i] = { ...item, repsOnly: !item.repsOnly };
+      saveBank(); renderBank(); renderExercises();
+    } else if (b.dataset.act === 'auto') {
+      bank[i] = { ...item, auto: item.auto === false };
+      saveBank(); renderBank();
+    } else if (b.dataset.act === 'up' || b.dataset.act === 'down') {
+      // swap with the neighbour in the same split and muscle group
+      const g = item.group || 'Other';
+      const same = bank.map((x, k) => (x.cat === item.cat && (x.group || 'Other') === g ? k : -1)).filter((k) => k >= 0);
+      const pos = same.indexOf(i), j = same[pos + (b.dataset.act === 'up' ? -1 : 1)];
+      if (j == null) return;
+      [bank[i], bank[j]] = [bank[j], bank[i]];
+      saveBank(); renderBank();
+    } else if (b.dataset.act === 'del') {
+      armConfirm(b, 'Remove?', () => {
+        bank.splice(i, 1);
+        saveBank(); refreshNames(); renderBank(); renderExercises();
+        toast(`${item.name} removed. Past workouts keep it.`);
+      });
+    }
+  });
+
+  // ---------- progress ----------
+  const METRICS = {
+    top:    { label: 'Top set weight', unit: () => state.unit, calc: (ex) => toDisplay(Math.max(...ex.sets.map((s) => s.weight))) },
+    e1rm:   { label: 'Estimated 1-rep max', unit: () => state.unit, calc: (ex) => toDisplay(Math.max(...ex.sets.map((s) => (s.reps > 0 ? s.weight * (1 + s.reps / 30) : 0)))) },
+    volume: { label: 'Volume', unit: () => state.unit, calc: (ex) => toDisplay(volume(ex)) },
+    reps:   { label: 'Total reps', unit: () => 'reps', calc: (ex) => ex.sets.reduce((a, s) => a + s.reps, 0) },
+  };
+
+  function progressSeries(name, metric) {
+    const n = norm(name), pts = [];
+    for (const w of sorted().reverse()) {
+      for (const ex of w.exercises) {
+        if (norm(ex.name) !== n) continue;
+        pts.push({ date: w.date, value: METRICS[metric].calc(ex), ex });
+      }
+    }
+    return pts;
+  }
+
+  function renderProgress() {
+    const names = exerciseNames();
+    const sel = $('p-ex'), prev = sel.value;
+    sel.innerHTML = names.map((n) => `<option>${esc(n)}</option>`).join('');
+    if (names.includes(prev)) sel.value = prev;
+    $('p-controls').hidden = !names.length;
+    $('p-table-card').hidden = !names.length;
+    if (!names.length) {
+      $('chart').innerHTML = '';
+      $('chart').removeAttribute('viewBox');
+      $('chart-title').innerHTML = '<span class="empty" style="display:block;font:400 15px var(--font-body);text-transform:none">Your progress charts appear here once you log an exercise. Log the same exercise over a few sessions to see the trend.</span>';
+      return;
+    }
+    const metric = $('p-metric').value;
+    const m = METRICS[metric];
+    const pts = progressSeries(sel.value, metric);
+    $('chart-title').textContent = `${sel.value}: ${m.label} (${m.unit()})`;
+    drawChart(pts, m);
+
+    $('p-table').innerHTML = `<table>
+      <thead><tr><th>Date</th><th>Sets</th><th class="num">${esc(m.label)}</th></tr></thead>
+      <tbody>${[...pts].reverse().map((p) => `<tr><td>${esc(fmtDate(p.date, { month: 'short', day: 'numeric', year: 'numeric' }))}</td><td>${esc(summarize(p.ex))}</td><td class="num">${fmtNum(p.value)}</td></tr>`).join('')}</tbody>
+    </table>`;
+  }
+  $('p-ex').addEventListener('change', renderProgress);
+  $('p-metric').addEventListener('change', renderProgress);
+
+  function niceTicks(min, max, count = 4) {
+    if (min === max) { min = min - 1; max = max + 1; }
+    const span = max - min, raw = span / count;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 2.5, 5, 10].map((f) => f * mag).find((s) => s >= raw);
+    const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+    const ticks = [];
+    for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v * 1000) / 1000);
+    return ticks;
+  }
+
+  function drawChart(pts, m) {
+    const svg = $('chart'), tip = $('tooltip');
+    const W = 680, H = 260, L = 48, R = 16, T = 12, B = 30;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('aria-label', $('chart-title').textContent);
+    tip.hidden = true;
+    if (!pts.length) { svg.innerHTML = ''; return; }
+
+    const t0 = parseDate(pts[0].date).getTime(), t1 = parseDate(pts[pts.length - 1].date).getTime();
+    const vals = pts.map((p) => p.value);
+    const lo = Math.min(...vals);
+    const ticks = niceTicks(lo > 0 ? lo * 0.9 : lo, Math.max(...vals));
+    const yMin = ticks[0], yMax = ticks[ticks.length - 1];
+    const x = (p, i) => (t1 === t0 ? (pts.length === 1 ? L + (W - L - R) / 2 : L + (i / (pts.length - 1)) * (W - L - R)) : L + ((parseDate(p.date).getTime() - t0) / (t1 - t0)) * (W - L - R));
+    const y = (v) => T + (1 - (v - yMin) / (yMax - yMin || 1)) * (H - T - B);
+    const xy = pts.map((p, i) => [x(p, i), y(p.value)]);
+
+    const grid = ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/>
+      <text x="${L - 8}" y="${y(v)}" dy="0.32em" text-anchor="end" font-size="12" fill="var(--text-3)">${fmtNum(v)}</text>`).join('');
+
+    // up to ~5 date labels on the x-axis, skipping any that would collide
+    const labelIdx = new Set();
+    const n = pts.length, k = Math.min(n, 5);
+    for (let j = 0; j < k; j++) labelIdx.add(Math.round((j * (n - 1)) / Math.max(1, k - 1)));
+    let lastX = -Infinity;
+    const xlabels = [...labelIdx].sort((a, b) => a - b).map((i) => {
+      if (xy[i][0] - lastX < 70) return '';
+      lastX = xy[i][0];
+      return `<text x="${xy[i][0]}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--text-3)">${esc(fmtDate(pts[i].date, { month: 'short', day: 'numeric' }))}</text>`;
+    }).join('');
+
+    const path = xy.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)},${b.toFixed(1)}`).join('');
+    const dots = xy.map(([a, b]) => `<circle cx="${a}" cy="${b}" r="4" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>`).join('');
+
+    svg.innerHTML = `${grid}${xlabels}
+      <path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${dots}
+      <line id="xhair" y1="${T}" y2="${H - B}" stroke="var(--text-3)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>
+      <circle id="hl" r="6" fill="var(--accent)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>
+      <rect x="${L - 10}" y="0" width="${W - L - R + 20}" height="${H}" fill="transparent" id="hit"/>`;
+
+    const hit = svg.querySelector('#hit'), xh = svg.querySelector('#xhair'), hl = svg.querySelector('#hl');
+    function move(clientX) {
+      const r = svg.getBoundingClientRect(), sx = ((clientX - r.left) / r.width) * W;
+      let best = 0;
+      xy.forEach(([a], i) => { if (Math.abs(a - sx) < Math.abs(xy[best][0] - sx)) best = i; });
+      const [a, b] = xy[best], p = pts[best];
+      xh.setAttribute('x1', a); xh.setAttribute('x2', a); xh.setAttribute('visibility', 'visible');
+      hl.setAttribute('cx', a); hl.setAttribute('cy', b); hl.setAttribute('visibility', 'visible');
+      tip.innerHTML = `${esc(fmtDate(p.date, { month: 'short', day: 'numeric', year: 'numeric' }))}<br><b>${fmtNum(p.value)} ${esc(m.unit())}</b> · ${esc(summarize(p.ex))}`;
+      tip.hidden = false;
+      tip.style.left = Math.min(Math.max((a / W) * r.width, 90), r.width - 90) + 'px';
+      tip.style.top = (b / H) * r.height + 'px';
+    }
+    function leave() { xh.setAttribute('visibility', 'hidden'); hl.setAttribute('visibility', 'hidden'); tip.hidden = true; }
+    hit.addEventListener('pointermove', (e) => move(e.clientX));
+    hit.addEventListener('pointerdown', (e) => move(e.clientX));
+    hit.addEventListener('pointerleave', leave);
+  }
+
+  // ---------- init ----------
+  bank = defaultBank();
+  newDraft();
+  renderForm();
+  setMode('connecting');
+  let startTab = 'log';
+  try { startTab = sessionStorage.getItem(KEY + ':tab') || 'log'; } catch (e) {}
+  showTab(TABS.includes(startTab) ? startTab : 'log');
+  connect();
+})();
+</script>
+
+<script>
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+</script>
+</body>
+</html>
