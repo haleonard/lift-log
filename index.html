@@ -139,6 +139,8 @@
   .w-list .sum { color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; }
   .w-notes { color: var(--text-2); font-size: 13px; font-style: italic; margin: 0 0 10px; white-space: pre-wrap; }
   .w-meta { font-size: 12px; color: var(--text-3); }
+  .notice { border-left: 4px solid var(--accent); display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+  .notice p { margin: 0; flex: 1 1 220px; }
 
   .empty { text-align: center; color: var(--text-2); padding: 32px 16px; }
 
@@ -178,6 +180,14 @@
       <button role="tab" data-tab="bank" aria-selected="false" id="tab-btn-bank">Exercises</button>
     </nav>
   </header>
+
+  <div class="card notice" id="backup-nag" role="status" hidden>
+    <p id="backup-nag-text"></p>
+    <div class="actions">
+      <button class="btn small primary" id="backup-now" type="button">Back up now</button>
+      <button class="btn small" id="backup-later" type="button">Later</button>
+    </div>
+  </div>
 
   <!-- LOG -->
   <section id="tab-log">
@@ -307,9 +317,57 @@
     const s = $('status');
     s.dataset.state = m;
     s.textContent = { connecting: 'Connecting…', cloud: 'Synced', local: 'This device only', error: 'Not syncing' }[m];
-    $('storage-note').textContent = m === 'cloud'
+    renderStorageNote();
+  }
+  function renderStorageNote() {
+    let note = mode === 'cloud'
       ? 'Your workouts are saved to your Claude account and sync across your devices. Only you can see them.'
       : 'Your workouts are saved in this browser only. Export a backup now and then to keep them safe.';
+    if (mode !== 'cloud' && persisted) note += ' This browser has agreed to keep them permanently.';
+    const last = getNum(LAST_BACKUP_KEY);
+    note += last ? ` Last backup: ${new Date(last).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}.` : ' No backup yet.';
+    note += ' A workout you haven’t saved yet is kept on this device until you save or clear it.';
+    $('storage-note').textContent = note;
+  }
+
+  // ---------- keeping data safe ----------
+  // Ask the browser not to clear this site's storage when space runs low.
+  // Chrome decides silently; installed home-screen apps are usually granted.
+  let persisted = false;
+  async function requestPersist() {
+    if (mode === 'cloud' || persisted || !navigator.storage || !navigator.storage.persist) return;
+    try {
+      persisted = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+    } catch (e) {}
+    renderStorageNote();
+  }
+
+  // Backup reminder (this-device mode only): after 14 days with workouts
+  // newer than the last backup. "Later" waits 3 days.
+  const LAST_BACKUP_KEY = KEY + ':lastBackup', SNOOZE_KEY = KEY + ':backupSnooze', IMPORTED_KEY = KEY + ':importedThrough';
+  const DAY = 864e5;
+  const getNum = (k) => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } };
+  const setNum = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) {} };
+  function renderBackupNag() {
+    const nag = $('backup-nag');
+    const last = getNum(LAST_BACKUP_KEY), now = Date.now();
+    // Workouts that came in from a backup file are already in that file.
+    const covered = Math.max(last, getNum(IMPORTED_KEY));
+    const unsaved = state.workouts.filter((w) => (w.created || 0) > covered);
+    const since = last || Math.min(...unsaved.map((w) => w.created || now));
+    const show = mode === 'local' && unsaved.length > 0 && now - since >= 14 * DAY && now >= getNum(SNOOZE_KEY);
+    nag.hidden = !show;
+    if (!show) return;
+    const days = Math.floor((now - since) / DAY);
+    const n = unsaved.length;
+    $('backup-nag-text').textContent = last
+      ? `It’s been ${days} days since your last backup, and you’ve logged ${n} workout${n === 1 ? '' : 's'} since then. A backup keeps them safe if this phone is lost or its browser data is cleared.`
+      : `You’ve logged ${n} workout${n === 1 ? '' : 's'} and haven’t backed up yet. A backup keeps them safe if this phone is lost or its browser data is cleared.`;
+  }
+  function markBackedUp() {
+    setNum(LAST_BACKUP_KEY, Date.now());
+    try { localStorage.removeItem(SNOOZE_KEY); } catch (e) {}
+    renderBackupNag(); renderStorageNote();
   }
 
   async function connect() {
@@ -344,6 +402,9 @@
     loadLocal(); setMode('local');
     if (!draft.id && !draftHasContent()) setEntryUnit(state.entryUnit, false);
     refreshAll(); renderExercises();
+    renderBackupNag();
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (installed || state.workouts.length) requestPersist();
   }
 
   async function cloudWrite(fn) {
@@ -566,6 +627,40 @@
   let draft;
   function newDraft() { draft = { id: null, date: today(), category: null, unit: state.entryUnit, name: '', notes: '', exercises: [blankExercise()] }; }
   const draftHasContent = () => draft.name.trim() || draft.notes.trim() || draft.exercises.some((ex) => ex.name.trim() || ex.sets.some((s) => String(s.reps) !== '' || String(s.weight) !== ''));
+
+  // The workout being typed is kept on this device as you go, so closing the
+  // app (or the phone shutting it down between sets) doesn't lose it.
+  const DRAFT_KEY = KEY + ':draft';
+  let draftTimer;
+  function storeDraft() {
+    clearTimeout(draftTimer);
+    try {
+      if (!draft.id && !draftHasContent()) localStorage.removeItem(DRAFT_KEY);
+      else localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    } catch (e) {}
+  }
+  const storeDraftSoon = () => { clearTimeout(draftTimer); draftTimer = setTimeout(storeDraft, 300); };
+  function restoreDraft() {
+    let d;
+    try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { return false; }
+    const ok = d && typeof d === 'object' && typeof d.date === 'string' && Array.isArray(d.exercises) && d.exercises.length
+      && d.exercises.every((ex) => ex && typeof ex.name === 'string' && Array.isArray(ex.sets) && ex.sets.length);
+    if (!ok) return false;
+    draft = {
+      id: typeof d.id === 'string' ? d.id : null,
+      date: d.date || today(),
+      category: CATEGORIES.some((c) => c.id === d.category) ? d.category : null,
+      unit: d.unit === 'kg' ? 'kg' : 'lb',
+      name: String(d.name || ''),
+      notes: String(d.notes || ''),
+      exercises: d.exercises.map((ex) => ({
+        name: ex.name,
+        sets: ex.sets.map((s) => ({ reps: s && s.reps != null ? s.reps : '', weight: s && s.weight != null ? s.weight : '' })),
+        ...(Array.isArray(ex.ph) ? { ph: ex.ph } : {}),
+      })),
+    };
+    return draft.id || draftHasContent();
+  }
 
   function renderForm() {
     $('f-date').value = draft.date;
@@ -816,9 +911,11 @@
       saveBank();
     }
     toast(idx >= 0 ? 'Workout updated' : 'Workout saved');
-    newDraft(); renderForm();
+    newDraft(); renderForm(); storeDraft();
     refreshNames();
     showTab('history');
+    renderBackupNag();
+    requestPersist();
   });
 
   function loadIntoDraft(w, asCopy) {
@@ -838,6 +935,7 @@
     };
     renderUnitToggle();
     renderForm();
+    storeDraft();
     showTab('log');
     window.scrollTo({ top: 0 });
   }
@@ -967,7 +1065,7 @@
     const filename = `workouts-${today()}.json`;
     const dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null;
     if (dl) {
-      try { const r = await dl.save({ filename, data }); if (r && r.status === 'saved') toast('Backup saved'); }
+      try { const r = await dl.save({ filename, data }); if (r && r.status === 'saved') { toast('Backup saved'); markBackedUp(); } }
       catch (err) { if (err && err.code !== 'declined') toast('Could not save the backup file'); }
       return;
     }
@@ -976,6 +1074,13 @@
     a.download = filename;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    markBackedUp();
+    toast('Backup downloaded. Keep the file somewhere off this phone, like email or a cloud drive.');
+  });
+  $('backup-now').addEventListener('click', () => $('export').click());
+  $('backup-later').addEventListener('click', () => {
+    setNum(SNOOZE_KEY, Date.now() + 3 * DAY);
+    renderBackupNag();
   });
   $('import-btn').addEventListener('click', () => $('import').click());
   $('import').addEventListener('change', async (e) => {
@@ -992,6 +1097,10 @@
     toast(`Importing ${incoming.length} workout${incoming.length === 1 ? '' : 's'}…`);
     if (mode === 'cloud') { for (const w of incoming) await storeWorkout(w); }
     else saveLocal();
+    const newest = Math.max(0, ...incoming.map((w) => +w.created || 0));
+    if (newest > getNum(IMPORTED_KEY)) setNum(IMPORTED_KEY, newest);
+    renderBackupNag();
+    requestPersist();
     toast(`Imported ${incoming.length} workout${incoming.length === 1 ? '' : 's'}`);
   });
 
@@ -1219,7 +1328,17 @@
   // ---------- init ----------
   bank = defaultBank();
   newDraft();
+  const restored = restoreDraft();
+  if (!restored) newDraft();
   renderForm();
+  // Keep the in-progress workout as you type and tap; save at once when the
+  // app is hidden, since a phone may close it without warning after that.
+  $('tab-log').addEventListener('input', storeDraftSoon);
+  $('tab-log').addEventListener('click', storeDraftSoon);
+  $('unit-toggle').addEventListener('click', storeDraftSoon);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) storeDraft(); });
+  addEventListener('pagehide', storeDraft);
+  if (restored) setTimeout(() => toast(draft.id ? 'Picked up your unsaved edits' : 'Picked up your unsaved workout'), 300);
   setMode('connecting');
   let startTab = 'log';
   try { startTab = sessionStorage.getItem(KEY + ':tab') || 'log'; } catch (e) {}

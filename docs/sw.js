@@ -1,6 +1,6 @@
 // Offline support. build-app.ps1 stamps a new version on every build, which
 // makes phones fetch the new app and drop the old cache.
-const CACHE = 'lift-log-20261213083152';
+const CACHE = 'lift-log-20261213085851';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 
 self.addEventListener('install', (e) => {
