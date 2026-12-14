@@ -129,6 +129,7 @@
   .bank-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .bank-name strong { font-weight: 600; }
   .bank-name small { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .tag.load { align-self: flex-start; margin-top: 4px; text-transform: none; letter-spacing: 0; font-weight: 600; }
   .chip.small { padding: 4px 10px; font-size: 12px; }
   .icon.mv:hover { color: var(--text); }
   .icon[data-armed] { width: auto; padding: 0 10px; font-size: 12px; font-weight: 700; background: var(--danger); color: var(--accent-ink); }
@@ -271,7 +272,7 @@
           <select id="p-metric">
             <option value="top">Top set weight</option>
             <option value="e1rm">Estimated 1-rep max</option>
-            <option value="volume">Volume (reps × weight)</option>
+            <option value="volume">Total weight lifted</option>
             <option value="reps">Total reps</option>
           </select>
         </label>
@@ -477,7 +478,7 @@
     other: [],
   };
   // Exercises logged by reps only (no weight box) in the starting bank.
-  const REPS_ONLY = new Set(['vertical leg raises', 'bench reverse crunches']);
+  const REPS_ONLY = new Set(['vertical leg raises', 'bench reverse crunches', 'dips']);
 
   // Muscle-group tags, per split. "Other" catches anything untagged.
   const GROUPS = {
@@ -496,6 +497,8 @@
     'barbell bench press': 'Chest', 'dumbbell bench press': 'Chest', 'cable lateral pulldowns': 'Back',
     'side deltoid raises': 'Shoulders', 'hammer curls': 'Biceps', 'skullcrushers': 'Triceps',
     'standing lateral pushdown': 'Back',
+    'upward cable crosses': 'Chest', 'tricep pushdowns': 'Triceps', 'seated cable bicep pulldowns': 'Back',
+    'dips': 'Chest',
     'hack squat': 'Quads', 'barbell squat': 'Quads', 'deadlift': 'Hamstrings', 'hip abduction': 'Glutes',
     'hip adduction': 'Inner Thighs', 'calf raises': 'Calves', "farmer's carry": 'Full Body',
     'bulgarian split squat': 'Quads', 'seated leg curl': 'Hamstrings',
@@ -503,14 +506,66 @@
     'incline weighted sit-ups': 'Upper Abs', 'russian twists': 'Obliques', 'weighted crunch machine': 'Upper Abs',
   };
 
+  // A new exercise's muscle group, guessed from words in its name (first match
+  // wins, and only groups that belong to its split). You can still change it.
+  const GROUP_WORDS = [
+    [/tricep|pushdown|push-down|skull ?crusher|kickback|close[- ]grip bench/, 'Triceps'],
+    [/bicep curl|curl(?!.*(leg|hamstring|nordic))|preacher/, 'Biceps'],
+    [/face ?pull|lateral raise|side delt|delt|front raise|rear delt|shoulder|overhead press|military|arnold|shrug|rotator|upright row/, 'Shoulders'],
+    [/pulldown|pull-down|pull-?up|chin-?up|\brow\b|rows\b|lat\b|lats\b|deadlift|back extension|scapular/, 'Back'],
+    [/bench|chest|press|fly|flye|cross|crossover|push-?up|pec|dip/, 'Chest'],
+    [/leg curl|hamstring|rdl|romanian|nordic|good morning/, 'Hamstrings'],
+    [/glute|hip thrust|abduct|bridge|kickback/, 'Glutes'],
+    [/adduct/, 'Inner Thighs'],
+    [/calf|calves/, 'Calves'],
+    [/squat|leg press|leg extension|lunge|step-?up|split squat/, 'Quads'],
+    [/carry|clean|snatch|thruster/, 'Full Body'],
+    [/oblique|twist|pallof|side bend|woodchop/, 'Obliques'],
+    [/leg raise|reverse crunch|knee raise|hanging/, 'Lower Abs'],
+    [/crunch|sit-?up/, 'Upper Abs'],
+  ];
+  function guessGroup(name, cat) {
+    const n = name.toLowerCase();
+    if (TAGS[n]) return TAGS[n];
+    const allowed = GROUPS[cat] || [];
+    const hit = GROUP_WORDS.find(([re, g]) => allowed.includes(g) && re.test(n));
+    return hit ? hit[1] : 'Other';
+  }
+
+  // How an exercise's weight counts toward total weight lifted. Worked out
+  // from the exercise itself, never chosen: the weight you type is one
+  // dumbbell / one handle / one side.
+  //   pair: two dumbbells or two cable handles at once (×2)
+  //   side: one arm or leg at a time, both sides done (×2)
+  //   one:  barbell, machine, single cable stack (×1)
+  const LOAD = {
+    'rotator cuff cables (inward)': 'side', 'rotator cuff cables (outward)': 'side', 'rotator cuff cables': 'side',
+    'single arm tricep extensions': 'side', 'bulgarian split squat': 'side', 'pallof press': 'side',
+    'incline dumbbell press': 'pair', 'dumbbell bench press': 'pair', 'incline dumbbell curls': 'pair',
+    'hammer curls': 'pair', 'side deltoid raises': 'pair', "farmer's carry": 'pair',
+    'low cable crosses': 'pair', 'high cable crosses': 'pair', 'upward cable crosses': 'pair',
+  };
+  const LOAD_INFO = {
+    pair: { x: 2, label: 'Counts ×2 · pair', title: 'Two dumbbells or handles at once: the weight you enter is one side, so total weight lifted counts it twice.' },
+    side: { x: 2, label: 'Counts ×2 · each side', title: 'One arm or leg at a time, done on both sides: total weight lifted counts both sides.' },
+    one:  { x: 1, label: 'Counts as entered', title: 'Barbell, machine or one cable stack: total weight lifted uses the weight as entered.' },
+  };
+  function loadMode(name) {
+    const n = norm(name);
+    if (LOAD[n]) return LOAD[n];
+    if (/single[- ]arm|one[- ]arm|cable lateral raise|single[- ]leg|one[- ]leg|unilateral|alternating|rotator cuff|split squat|lunge|step-?up|pallof|suitcase/.test(n)) return 'side';
+    if (/dumbbell|\bdb\b|hammer curl|lateral raise|side delt|farmer|cable cross|crossover|cable fl(y|ye)/.test(n)) return 'pair';
+    return 'one';
+  }
+
   // ---------- exercise bank ----------
   // One synced list of {id, name, cat, group, repsOnly, auto}. `auto` means it
   // fills in when you pick the split. PRESETS/EXTRAS only seed it; after the
   // first edit the saved bank is the source of truth.
-  const BANK_VERSION = 3;
+  const BANK_VERSION = 4;
   let bank = [];
   const bankEntry = (name, cat, auto) => ({
-    id: uid(), name, cat, group: TAGS[name.toLowerCase()] || 'Other',
+    id: uid(), name, cat, group: guessGroup(name, cat),
     repsOnly: REPS_ONLY.has(name.toLowerCase()), auto,
   });
   const defaultBank = () => CATEGORIES.flatMap((c) => [
@@ -522,9 +577,17 @@
   function upgradeBank(list, v) {
     const out = list.map((e) => ({
       ...e,
-      group: e.group || TAGS[e.name.toLowerCase()] || 'Other',
+      group: e.group || guessGroup(e.name, e.cat),
       auto: e.auto !== false,
     }));
+    // v4: exercises left as Other get a group from the tag list or their name,
+    // and bodyweight exercises (like Dips) switch to reps only.
+    if ((v || 1) < 4) {
+      out.forEach((e) => {
+        if (e.group === 'Other') e.group = guessGroup(e.name, e.cat);
+        if (REPS_ONLY.has(e.name.toLowerCase())) e.repsOnly = true;
+      });
+    }
     if ((v || 1) < 2) {
       for (const c of CATEGORIES) for (const n of EXTRAS[c.id]) {
         if (!out.some((e) => e.name.toLowerCase() === n.toLowerCase())) out.push(bankEntry(n, c.id, false));
@@ -595,7 +658,9 @@
     const anyWeight = sets.some((s) => s.weight);
     return sets.map((s) => (anyWeight ? `${s.reps}×${fmtNum(toDisplay(s.weight))}` : `${s.reps}`)).join(', ') + (anyWeight ? ` ${u}` : ' reps');
   }
-  const volume = (ex) => ex.sets.reduce((a, s) => a + s.reps * s.weight, 0);
+  // Total weight lifted: reps × weight for every set, times the exercise's
+  // counting rule (×2 for a pair of dumbbells or for each-side work).
+  const volume = (ex) => ex.sets.reduce((a, s) => a + s.reps * s.weight, 0) * LOAD_INFO[loadMode(ex.name)].x;
 
   function lastPerformance(name, excludeId) {
     const n = norm(name);
@@ -996,7 +1061,7 @@
     if (!list.length) {
       $('history').innerHTML = mode === 'connecting'
         ? `<div class="card empty">Loading your workouts…</div>`
-        : `<div class="card empty">No workouts yet. Each one you save shows up here with its sets and total volume.<br><button class="btn primary" style="margin-top:12px" type="button" data-action="go-log">Log your first workout</button></div>`;
+        : `<div class="card empty">No workouts yet. Each one you save shows up here with its sets and total weight lifted.<br><button class="btn primary" style="margin-top:12px" type="button" data-action="go-log">Log your first workout</button></div>`;
       return;
     }
     $('history').innerHTML = list.map((w) => {
@@ -1013,7 +1078,7 @@
         </ul>
         ${w.notes ? `<p class="w-notes">${esc(w.notes)}</p>` : ''}
         <div class="w-head">
-          <span class="w-meta">${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'} · ${sets} set${sets === 1 ? '' : 's'}${vol ? ` · ${fmtNum(toDisplay(vol))} ${state.unit} volume` : ''}</span>
+          <span class="w-meta">${w.exercises.length} exercise${w.exercises.length === 1 ? '' : 's'} · ${sets} set${sets === 1 ? '' : 's'}${vol ? ` · ${fmtNum(toDisplay(vol))} ${state.unit} lifted` : ''}</span>
           <span class="actions">
             <button class="btn small" type="button" data-action="repeat" data-id="${esc(w.id)}">Repeat</button>
             <button class="btn small" type="button" data-action="edit" data-id="${esc(w.id)}">Edit</button>
@@ -1076,7 +1141,7 @@
   // ---------- settings / data ----------
 
   $('export').addEventListener('click', async () => {
-    const data = JSON.stringify({ workouts: state.workouts, unit: state.unit }, null, 2);
+    const data = JSON.stringify({ workouts: state.workouts, unit: state.unit, bank: { v: BANK_VERSION, exercises: bank } }, null, 2);
     const filename = `workouts-${today()}.json`;
     const dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null;
     if (dl) {
@@ -1108,6 +1173,12 @@
     const ids = new Set(state.workouts.map((w) => w.id));
     const incoming = data.workouts.filter((w) => w && typeof w.id === 'string' && /^[A-Za-z0-9_-]+$/.test(w.id) && w.date && Array.isArray(w.exercises) && !ids.has(w.id));
     state.workouts.push(...incoming);
+    // Exercises from the backup's bank that this device doesn't have yet.
+    const b = data.bank && Array.isArray(data.bank.exercises) ? data.bank.exercises : [];
+    const newEx = upgradeBank(b.filter((e) => e && typeof e.name === 'string' && e.name.trim() && CATEGORIES.some((c) => c.id === e.cat)), data.bank && data.bank.v)
+      .filter((e) => !bank.some((x) => x.cat === e.cat && norm(x.name) === norm(e.name)))
+      .map((e) => ({ id: uid(), name: e.name.trim(), cat: e.cat, group: String(e.group || 'Other'), repsOnly: !!e.repsOnly, auto: e.auto !== false }));
+    if (newEx.length) { bank.push(...newEx); saveBank(); }
     refreshNames(); renderHistory();
     toast(`Importing ${incoming.length} workout${incoming.length === 1 ? '' : 's'}…`);
     if (mode === 'cloud') { for (const w of incoming) await storeWorkout(w); }
@@ -1148,9 +1219,10 @@
               last ? `Last ${shortDate(last.date)}: ${summarize(last.ex)}` : '',
             ].filter(Boolean).join(' · ') || 'Not logged yet';
             const id = esc(e.id);
+            const load = LOAD_INFO[loadMode(e.name)];
             return `<li class="bank-row">
               <div class="bank-top">
-                <span class="bank-name"><strong>${esc(e.name)}</strong><small>${esc(sub)}</small></span>
+                <span class="bank-name"><strong>${esc(e.name)}</strong><small>${esc(sub)}</small>${e.repsOnly ? '' : `<span class="tag load" title="${esc(load.title)}">${esc(load.label)}</span>`}</span>
                 <button type="button" class="icon" data-act="del" data-id="${id}" aria-label="Remove ${esc(e.name)}" title="Remove from bank">✕</button>
               </div>
               <div class="bank-ctrls">
@@ -1227,7 +1299,7 @@
   const METRICS = {
     top:    { label: 'Top set weight', unit: () => state.unit, calc: (ex) => toDisplay(Math.max(...ex.sets.map((s) => s.weight))) },
     e1rm:   { label: 'Estimated 1-rep max', unit: () => state.unit, calc: (ex) => toDisplay(Math.max(...ex.sets.map((s) => (s.reps > 0 ? s.weight * (1 + s.reps / 30) : 0)))) },
-    volume: { label: 'Volume', unit: () => state.unit, calc: (ex) => toDisplay(volume(ex)) },
+    volume: { label: 'Total weight lifted', unit: () => state.unit, calc: (ex) => toDisplay(volume(ex)) },
     reps:   { label: 'Total reps', unit: () => 'reps', calc: (ex) => ex.sets.reduce((a, s) => a + s.reps, 0) },
   };
 

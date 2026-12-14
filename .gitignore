@@ -1,0 +1,4 @@
+# Workout backups hold personal data: never publish them to the public repo.
+workouts-*.json
+*.json
+!docs/*.json
