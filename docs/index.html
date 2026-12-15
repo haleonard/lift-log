@@ -487,7 +487,10 @@
     abs: ['Upper Abs', 'Lower Abs', 'Obliques'],
     other: [],
   };
-  const groupsFor = (cat) => [...(GROUPS[cat] || []), 'Other'];
+  // The Other split has no groups of its own, so it offers every split's.
+  const ALL_GROUPS = [...new Set(CATEGORIES.flatMap((c) => GROUPS[c.id] || []))];
+  const ownGroups = (cat) => (cat === 'other' ? ALL_GROUPS : GROUPS[cat] || []);
+  const groupsFor = (cat) => [...ownGroups(cat), 'Other'];
   const TAGS = {
     'rotator cuff cables': 'Shoulders', 'rotator cuff cables (inward)': 'Shoulders',
     'rotator cuff cables (outward)': 'Shoulders', 'scapular pull-ups': 'Back', 'incline dumbbell press': 'Chest',
@@ -527,7 +530,7 @@
   function guessGroup(name, cat) {
     const n = name.toLowerCase();
     if (TAGS[n]) return TAGS[n];
-    const allowed = GROUPS[cat] || [];
+    const allowed = ownGroups(cat);
     const hit = GROUP_WORDS.find(([re, g]) => allowed.includes(g) && re.test(n));
     return hit ? hit[1] : 'Other';
   }
@@ -1199,9 +1202,16 @@
       .filter((g) => g.items.length);
   }
 
-  const groupSelect = (cat, current, attrs) =>
-    `<select class="small" ${attrs}>${[...new Set([...groupsFor(cat), current])].map((g) =>
-      `<option ${g === current ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>`;
+  const groupOption = (g, current) => `<option ${g === current ? 'selected' : ''}>${esc(g)}</option>`;
+  // In the Other split the groups come under each split's name.
+  const groupSelect = (cat, current, attrs) => {
+    if (cat !== 'other') {
+      return `<select class="small" ${attrs}>${[...new Set([...groupsFor(cat), current])].map((g) => groupOption(g, current)).join('')}</select>`;
+    }
+    const extra = current && current !== 'Other' && !ALL_GROUPS.includes(current) ? [current] : [];
+    return `<select class="small" ${attrs}>${groupOption('Other', current)}${CATEGORIES.filter((c) => (GROUPS[c.id] || []).length).map((c) =>
+      `<optgroup label="${esc(c.label)}">${GROUPS[c.id].map((g) => groupOption(g, current)).join('')}</optgroup>`).join('')}${extra.map((g) => groupOption(g, current)).join('')}</select>`;
+  };
 
   function renderBank() {
     $('bank').innerHTML = CATEGORIES.map((c) => {
@@ -1236,7 +1246,7 @@
           }).join('')}</ul>`).join('') : `<p class="w-meta" style="margin:0 0 12px">No exercises yet.</p>`}
         <form class="bank-add" data-cat="${c.id}">
           <input type="text" id="bank-add-${c.id}" placeholder="Add a ${esc(c.label)} exercise" aria-label="New ${esc(c.label)} exercise" autocomplete="off">
-          ${groupSelect(c.id, groupsFor(c.id)[0], `id="bank-add-group-${c.id}" aria-label="Muscle group"`)}
+          ${groupSelect(c.id, c.id === 'other' ? 'Other' : groupsFor(c.id)[0], `id="bank-add-group-${c.id}" aria-label="Muscle group"`)}
           <button class="btn small" type="submit">Add</button>
         </form>
       </div>`;
